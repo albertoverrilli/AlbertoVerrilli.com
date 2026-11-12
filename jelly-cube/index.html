@@ -149,6 +149,7 @@ dl div:last-child dt,dl div:last-child dd{border-bottom:0}
           <li><span class="sw" style="background:var(--tube)"></span>Breathing tube and mouthpiece</li>
           <li><span class="sw" style="background:var(--tank)"></span>Air tank</li>
           <li><span class="sw" style="background:var(--plinth)"></span>Base plinth</li>
+          <li><span class="sw" style="background:var(--tank)"></span>Air countdown clock</li>
           <li><span class="sw" style="background:#2A3550"></span>Lawyers (optional)</li>
         </ul>
         <p class="credit">The occupant and lawyers are a Ready Player Me character from the three.js example library, posed standing. Tick Lawyers to show the two lawyers.</p>
@@ -186,6 +187,9 @@ scene.add(new THREE.AmbientLight(0xffffff,0.65));
 const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(4,8,6);scene.add(dl);
 
 const themed=[];
+/* Bare skin for the occupant: the avatar's outfit meshes carry the body's shape, so they are
+   repainted rather than hidden. */
+const skinMat=new THREE.MeshStandardMaterial({color:new THREE.Color('#D9B193').convertSRGBToLinear(),roughness:0.85,metalness:0});
 function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||'#888888';}
 function mat(kind,opts,isLine){const m=isLine?new THREE.LineBasicMaterial(opts||{}):new THREE.MeshStandardMaterial(Object.assign({roughness:0.7},opts||{}));themed.push([m,kind]);return m;}
 function part(geo,fill,edge,opts){
@@ -246,37 +250,72 @@ function applyTheme(){
 }
 applyTheme();
 
-/* Air countdown, painted on the floor in front of the cube: forty minutes, then round again.
-   A decal in the scene rather than a projected label, so it lies in perspective with the drawing
-   and never collides with the dimension labels. The cycle runs one second longer than the count
-   so both 40:00 and 0:00 are held for a full second, rather than flicking from 0:01 to the top. */
+/* Air countdown: a freestanding digital clock on the floor in front of the cube. Forty minutes
+   down to zero, then round again. The cycle runs one second longer than the count so both 40:00
+   and 0:00 are held for a full second, rather than the clock flicking from 0:01 back to the top.
+   Two canvas faces on a boxed case: a printed label plate above, a glowing segment display below. */
 var airReady=false;
 const AIR_SECONDS=40*60, airStart=performance.now();
-const airCv=document.createElement('canvas');airCv.width=1024;airCv.height=512;
-const airCtx=airCv.getContext('2d');
-const airTex=new THREE.CanvasTexture(airCv);
-airTex.anisotropy=r.capabilities.getMaxAnisotropy();
-const airMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.95),
-  new THREE.MeshBasicMaterial({map:airTex,transparent:true,depthWrite:false}));
-airMesh.rotation.x=-Math.PI/2;airMesh.position.set(0,0.012,2.1);
-scene.add(airMesh);
+
+function clkFace(w,h,px){const cv=document.createElement('canvas');cv.width=px;cv.height=Math.round(px*h/w);
+  const tex=new THREE.CanvasTexture(cv);tex.anisotropy=r.capabilities.getMaxAnisotropy();
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true}));
+  return{cv,ctx:cv.getContext('2d'),tex,mesh};}
+
+/* One seven-segment digit, drawn as plain bars so it reads as a real display. */
+function clkDigit(c,x,y,w,h,d,on,off){
+  const t=Math.max(3,w*0.17),m=t*0.55,L=[[1,1,1,0,1,1,1],[0,0,1,0,0,1,0],[1,0,1,1,1,0,1],[1,0,1,1,0,1,1],
+    [0,1,1,1,0,1,0],[1,1,0,1,0,1,1],[1,1,0,1,1,1,1],[1,0,1,0,0,1,0],[1,1,1,1,1,1,1],[1,1,1,1,0,1,1]][d];
+  const bar=(bx,by,bw,bh,lit)=>{c.fillStyle=lit?on:off;c.fillRect(bx,by,bw,bh);};
+  bar(x+m,y,w-2*m,t,L[0]);                       // top
+  bar(x,y+m,t,h/2-m-t/2,L[1]);                   // upper left
+  bar(x+w-t,y+m,t,h/2-m-t/2,L[2]);               // upper right
+  bar(x+m,y+h/2-t/2,w-2*m,t,L[3]);               // middle
+  bar(x,y+h/2+t/2,t,h/2-m-t/2,L[4]);             // lower left
+  bar(x+w-t,y+h/2+t/2,t,h/2-m-t/2,L[5]);         // lower right
+  bar(x+m,y+h-t,w-2*m,t,L[6]);                   // bottom
+}
+
+const clkGroup=new THREE.Group();
+const clkMat=new THREE.MeshStandardMaterial({roughness:0.75,metalness:0.05});
+const clkCase=new THREE.Mesh(new THREE.BoxGeometry(1.42,0.68,0.14),clkMat);
+clkCase.position.y=0.06+0.34;
+const clkBase=new THREE.Mesh(new THREE.BoxGeometry(1.52,0.06,0.34),clkMat);
+clkBase.position.y=0.03;
+const clkPlate=clkFace(1.28,0.19,1024), clkDisp=clkFace(1.28,0.36,1024);
+clkPlate.mesh.position.set(0,0.06+0.55,0.0715);
+clkDisp.mesh.position.set(0,0.06+0.25,0.0715);
+clkGroup.add(clkBase,clkCase,clkPlate.mesh,clkDisp.mesh);
+clkGroup.position.set(0,0,2.25);
+scene.add(clkGroup);
+themed.push([clkMat,'--plinth']);
+
 let airShown='';
 function paintAir(force){
   const left=AIR_SECONDS-Math.floor((performance.now()-airStart)/1000%(AIR_SECONDS+1));
-  const txt=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  const txt=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   if(txt===airShown&&!force)return;
   airShown=txt;
-  const W=airCv.width,H=airCv.height,ink=tok('--tank'),sheet=tok('--sheet');
-  airCtx.clearRect(0,0,W,H);
-  airCtx.globalAlpha=0.9;airCtx.fillStyle=sheet;airCtx.fillRect(0,0,W,H);
-  airCtx.globalAlpha=1;airCtx.strokeStyle=ink;airCtx.lineWidth=6;airCtx.strokeRect(3,3,W-6,H-6);
-  airCtx.fillStyle=ink;airCtx.textAlign='center';
-  airCtx.font='500 58px ui-monospace,SFMono-Regular,Menlo,monospace';
-  airCtx.fillText('TIME TILL LUCIAN',W/2,128);
-  airCtx.fillText('RUNS OUT OF AIR',W/2,196);
-  airCtx.font='600 170px ui-monospace,SFMono-Regular,Menlo,monospace';
-  airCtx.fillText(txt,W/2,372);
-  airTex.needsUpdate=true;
+  const lit=tok('--tank'),sheet=tok('--sheet'),ink=tok('--ink');
+  const pc=clkPlate.ctx,pw=clkPlate.cv.width,ph=clkPlate.cv.height;
+  pc.clearRect(0,0,pw,ph);pc.fillStyle=sheet;pc.fillRect(0,0,pw,ph);
+  pc.strokeStyle=ink;pc.lineWidth=5;pc.strokeRect(2.5,2.5,pw-5,ph-5);
+  pc.fillStyle=ink;pc.textAlign='center';pc.textBaseline='middle';
+  pc.font='600 68px ui-monospace,SFMono-Regular,Menlo,monospace';
+  pc.fillText('TIME TILL LUCIAN RUNS OUT OF AIR',pw/2,ph/2,pw-48);
+  clkPlate.tex.needsUpdate=true;
+  const dc=clkDisp.ctx,dw=clkDisp.cv.width,dh=clkDisp.cv.height;
+  dc.fillStyle='#0B0F0E';dc.fillRect(0,0,dw,dh);
+  dc.strokeStyle=ink;dc.lineWidth=5;dc.strokeRect(2.5,2.5,dw-5,dh-5);
+  const dim='rgba(255,255,255,0.07)',gw=dw*0.17,gh=dh*0.62,gy=(dh-gh)/2,gap=dw*0.035;
+  let gx=(dw-(4*gw+3*gap+dw*0.06))/2;
+  [txt[0],txt[1]].forEach(ch=>{clkDigit(dc,gx,gy,gw,gh,+ch,lit,dim);gx+=gw+gap;});
+  dc.fillStyle=lit;const cr=Math.max(5,gw*0.09);
+  dc.beginPath();dc.arc(gx+dw*0.03,gy+gh*0.32,cr,0,7);dc.fill();
+  dc.beginPath();dc.arc(gx+dw*0.03,gy+gh*0.68,cr,0,7);dc.fill();
+  gx+=dw*0.06+gap;
+  [txt[3],txt[4]].forEach(ch=>{clkDigit(dc,gx,gy,gw,gh,+ch,lit,dim);gx+=gw+gap;});
+  clkDisp.tex.needsUpdate=true;
 }
 airReady=true;
 paintAir(true);
@@ -341,6 +380,7 @@ function buildMan(o){
     root.traverse(m=>{if(!m.isMesh)return;m.frustumCulled=false;const mn=(m.material&&m.material.name)||'';
       if(/headwear/i.test(mn))m.visible=false;
       if(o.noBeard&&/beard/i.test(mn))m.visible=false;
+      if(o.nude&&/outfit/i.test(mn)){if(/footwear/i.test(mn))m.visible=false;else m.material=skinMat;}
       if(o.suit&&/outfit_(top|bottom)/i.test(mn)){m.material=m.material.clone();m.material.color.set(o.suit).convertSRGBToLinear();}});
     poseStanding(root);
     let bb=posedBox(root);root.scale.multiplyScalar(o.h/(bb.max.y-bb.min.y));
@@ -357,7 +397,7 @@ function mouthOf(root){
 }
 
 setTube(SIMPLE_MOUTH);
-buildMan({h:1.83,floorY:feet}).then(m=>{setTube(mouthOf(m.root));statusEl.textContent='Lucian, 1.83 m';})
+buildMan({h:1.83,floorY:feet,nude:true}).then(m=>{setTube(mouthOf(m.root));statusEl.textContent='Lucian, 1.83 m';})
   .catch(err=>{console.error(err);simpleFig.visible=true;statusEl.textContent='Couldn’t load the figure, showing a simple one';});
 
 /* Lawyers: two suited men standing in front of the cube, built the first time the box is ticked. */
@@ -396,7 +436,7 @@ function setLawyers(){
   if(on){tgt=[0.28,0.16];dist=Math.max(dist,10);views.forEach(x=>x.setAttribute('aria-pressed','false'));}
 }
 lawBox.addEventListener('change',setLawyers);
-function refreshLabels(){labels.forEach(l=>l.d.hidden=!lb.checked||(l.law&&!lawBox.checked));airMesh.visible=lb.checked;}
+function refreshLabels(){labels.forEach(l=>l.d.hidden=!lb.checked||(l.law&&!lawBox.checked));}
 
 const op=document.getElementById('t-op'),opv=document.getElementById('t-opv');
 op.addEventListener('input',()=>{jelly.userData.mesh.material.opacity=op.value/100;opv.textContent=op.value+'%';});
