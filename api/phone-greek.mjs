@@ -202,9 +202,39 @@ export function upstashStore(url, token) {
 
 /** Upstash from the environment, or null when no store is connected. */
 function envStore() {
-  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL
-  const key = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN
-  return url && key ? upstashStore(url, key) : null
+  const c = findCredentials(process.env)
+  return c ? upstashStore(c.url, c.token) : null
+}
+
+/**
+ * Upstash REST credentials from the environment. Vercel may add a prefix of
+ * your choosing when it connects the database (e.g. MYDB_KV_REST_API_URL), so
+ * any prefix is accepted as long as the URL and token share it.
+ * @param {Record<string, string | undefined>} env
+ */
+export function findCredentials(env) {
+  const pairs = [
+    ['KV_REST_API_URL', 'KV_REST_API_TOKEN'],
+    ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'],
+    ['REDIS_REST_URL', 'REDIS_REST_TOKEN'],
+  ]
+  const names = Object.keys(env).sort((a, b) => a.length - b.length) // exact names first
+  for (const [urlName, tokenName] of pairs)
+    for (const name of names) {
+      if (!name.endsWith(urlName) || !env[name]) continue
+      const token = env[name.slice(0, -urlName.length) + tokenName]
+      if (token) return { url: env[name], token }
+    }
+  return null
+}
+
+/** What the GET check reports when no usable credentials are found, to help set it up. */
+function setupHint(env) {
+  const names = Object.keys(env)
+  if (names.some((n) => /REST_API_URL$|REDIS_REST_URL$/.test(n))) return 'found a REST URL but no matching token'
+  if (names.some((n) => /(^|_)(REDIS|KV)_URL$/.test(n)))
+    return 'found only a redis:// URL; connect Upstash, which provides a REST API'
+  return 'no database variables found; connect the database and redeploy'
 }
 
 /**
@@ -222,7 +252,10 @@ export function makeHandler(getStore) {
     if (req.method === 'OPTIONS') return res.status(204).end()
 
     const store = getStore()
-    if (req.method === 'GET') return res.status(200).json({ ok: true, storage: Boolean(store) })
+    if (req.method === 'GET')
+      return res
+        .status(200)
+        .json(store ? { ok: true, storage: true } : { ok: true, storage: false, hint: setupHint(process.env) })
     if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' })
     if (!store) return res.status(503).json({ error: 'Accounts are not set up on the server yet.' })
 
