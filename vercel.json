@@ -1,17 +1,50 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
-    { "source": "/anno", "destination": "https://www.thegameofguessinghistoricalevents.com/" },
-    { "source": "/anno/", "destination": "https://www.thegameofguessinghistoricalevents.com/" },
+    {
+      "source": "/anno",
+      "destination": "https://www.thegameofguessinghistoricalevents.com/"
+    },
+    {
+      "source": "/anno/",
+      "destination": "https://www.thegameofguessinghistoricalevents.com/"
+    },
     {
       "source": "/anno/:path+",
       "destination": "https://www.thegameofguessinghistoricalevents.com/:path+"
+    },
+    {
+      "source": "/phoni.apk",
+      "destination": "/downloads/Phoni-1.0.apk",
+      "permanent": false
     }
   ],
   "headers": [
     {
       "source": "/img/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/(.*)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
     }
   ]
 }
