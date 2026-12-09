@@ -15,7 +15,7 @@
     },
     {
       "source": "/phoni.apk",
-      "destination": "/downloads/Phoni-1.3.apk",
+      "destination": "/downloads/Phoni-1.4.apk",
       "permanent": false
     }
   ],
