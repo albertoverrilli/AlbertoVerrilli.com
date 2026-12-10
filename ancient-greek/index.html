@@ -4,24 +4,23 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0000AA" />
+    <meta name="theme-color" content="#000000" />
     <script>
       // apply the saved appearance before first paint (kept in step with src/lib/theme.ts)
       try {
-        var raw = localStorage.getItem('grc.theme.v2')
-        var t = JSON.parse(raw || localStorage.getItem('grc.theme.v1') || '{}')
-        var dark = t.scheme === 'dark' || (t.scheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.dataset.style = raw && (t.style === 'classic' || t.style === 'mono') ? t.style : 'nmtui'
+        var t = JSON.parse(localStorage.getItem('grc.theme.v3') || '{}')
+        var dark = !(t.scheme === 'light' || (t.scheme === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches))
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff'
         document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
       } catch (e) {}
     </script>
     <meta name="description" content="Learn to pronounce the Ancient Greek in Heidegger and classical philosophy (Erasmian)." />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <title>Φωνή · Greek pronunciation for philosophy</title>
-    <script type="module" crossorigin src="./assets/index-1zXcBAjJ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BQQgMc_7.css">
+    <script type="module" crossorigin src="./assets/index-V2JB5If-.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-563KLWy8.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>
