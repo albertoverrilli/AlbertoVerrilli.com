@@ -3,7 +3,6 @@
 
 # Large files nothing links to
 World.glb
-News Globe Website.zip
 # Only used by Map.html, which points at a local C:\ path and so can't load it online
 custom.geo.json
 # Full-size originals; the site uses the small copies in img/bryce/webp/
